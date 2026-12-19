@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+import sys, datetime, os
+from zoneinfo import ZoneInfo
+import cv2, numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(HERE)
+SCALE = 0.70
+FONT = os.path.join(HERE, "LuckiestGuy-Regular.ttf")
+GREEN = (14, 74, 30)
+WHITE = (255, 255, 255)
+RED_TOP = (236, 28, 36)
+RED_BOT = (150, 8, 18)
+
+def days_info(today):
+    xmas = datetime.date(today.year, 12, 25)
+    if today == xmas:
+        return 0
+    if today > xmas:
+        xmas = datetime.date(today.year + 1, 12, 25)
+    return (xmas - today).days
+
+def text_mask(text, font, pad=60):
+    tmp = Image.new("L", (10, 10))
+    d = ImageDraw.Draw(tmp)
+    box = d.textbbox((0, 0), text, font=font)
+    w, h = box[2] - box[0], box[3] - box[1]
+    m = Image.new("L", (w + 2 * pad, h + 2 * pad), 0)
+    ImageDraw.Draw(m).text((pad - box[0], pad - box[1]), text, font=font, fill=255)
+    return m
+
+def dilate(mask_l, px):
+    if px <= 0:
+        return mask_l
+    a = np.array(mask_l)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * px + 1, 2 * px + 1))
+    return Image.fromarray(cv2.dilate(a, k))
+
+def styled_text(text, size, fill="red", inner=None, outer=None, shadow=True):
+    """Return RGBA image of text with white inner outline + dark green outer outline."""
+    font = ImageFont.truetype(FONT, size)
+    inner = inner if inner is not None else max(3, int(size * 0.045))
+    outer = outer if outer is not None else max(4, int(size * 0.075))
+    m = text_mask(text, font)
+    m_in = dilate(m, inner)
+    m_out = dilate(m_in, outer)
+    W, H = m.size
+    canvas = Image.new("RGBA", (W + 20, H + 20), (0, 0, 0, 0))
+    if shadow:
+        sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        dark = Image.new("RGBA", m_out.size, (0, 20, 5, 150))
+        sh.paste(dark, (16, 18), m_out)
+        sh = sh.filter(ImageFilter.GaussianBlur(6))
+        canvas.alpha_composite(sh)
+    g = Image.new("RGBA", m_out.size, GREEN + (255,))
+    canvas.paste(g, (8, 8), m_out)
+    wte = Image.new("RGBA", m_in.size, WHITE + (255,))
+    canvas.paste(wte, (8, 8), m_in)
+    if fill == "red":
+        grad = np.zeros((H, W, 4), np.uint8)
+        ys = np.linspace(0, 1, H)[:, None]
+        for c in range(3):
+            grad[..., c] = (RED_TOP[c] * (1 - ys) + RED_BOT[c] * ys).astype(np.uint8)
+        grad[..., 3] = np.array(m)
+        canvas.alpha_composite(Image.fromarray(grad), (8, 8))
+    else:
+        col = WHITE if fill == "white" else GREEN
+        f = Image.new("RGBA", m.size, col + (255,))
+        canvas.paste(f, (8, 8), m)
+    bb = canvas.getbbox()
+    return canvas.crop(bb)
+
+def render(today, out_path):
+    bg = Image.open(os.path.join(HERE, "bg_clean.png")).convert("RGBA")
+    title = Image.open(os.path.join(HERE, "title_cutout.png")).convert("RGBA")
+    tw, th = title.size
+    nw, nh = int(round(tw * SCALE)), int(round(th * SCALE))
+    t = title.resize((nw, nh), Image.LANCZOS)
+    # shadow under the shrunken title
+    sh_a = t.split()[3].point(lambda v: int(v * 0.35))
+    shadow = Image.new("RGBA", t.size, (20, 30, 10, 0)); shadow.putalpha(sh_a)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(7))
+    tx = (bg.width - nw) // 2
+    ty = 14
+    bg.alpha_composite(shadow, (tx + 8, ty + 10))
+    bg.alpha_composite(t, (tx, ty))
+    title_bottom = ty + nh  # includes swoosh
+
+    days = days_info(today)
+    ribbon_top = 660
+    top = title_bottom + 6
+    avail_h = ribbon_top - 12 - top
+    if days == 0:
+        img = styled_text("IT'S CHRISTMAS!", 150, fill="red")
+        s = min(1.0, 1240 / img.width, avail_h / img.height)
+        img = img.resize((int(img.width * s), int(img.height * s)), Image.LANCZOS)
+        bg.alpha_composite(img, ((bg.width - img.width) // 2, top + (avail_h - img.height) // 2))
+    else:
+        num = styled_text(str(days), 260, fill="red")
+        words = styled_text(("DAY" if days == 1 else "DAYS") + " TILL CHRISTMAS!", 92, fill="white", inner=0)
+        gap = 24
+        bw = num.width + gap + words.width
+        bh = max(num.height, words.height)
+        avail_h = ribbon_top - 12 - top
+        s = min(1.0, 1320 / bw, avail_h / bh)
+        if s < 1.0:
+            num = num.resize((max(1, int(num.width * s)), max(1, int(num.height * s))), Image.LANCZOS)
+            words = words.resize((max(1, int(words.width * s)), max(1, int(words.height * s))), Image.LANCZOS)
+            gap = int(gap * s)
+            bw = num.width + gap + words.width
+            bh = max(num.height, words.height)
+        x = (bg.width - bw) // 2
+        y = top + (avail_h - bh) // 2
+        bg.alpha_composite(num, (x, y + (bh - num.height) // 2))
+        bg.alpha_composite(words, (x + num.width + gap, y + (bh - words.height) // 2))
+    bg.convert("RGB").save(out_path, quality=92)
+    return days
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    out = os.path.join(REPO_ROOT, "jude-countdown.jpg")
+    if "-o" in args:
+        i = args.index("-o"); out = args[i + 1]; del args[i:i + 2]
+    today = datetime.date.fromisoformat(args[0]) if args else datetime.datetime.now(ZoneInfo("America/Chicago")).date()
+    d = render(today, out)
+    print(f"STATUS: RENDERED date={today.isoformat()} days={d} output={out}")

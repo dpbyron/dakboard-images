@@ -1,0 +1,85 @@
+name: Update DAKboard images
+
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub cron is UTC. These target Central Time:
+    # 07:00 UTC ≈ 1:00 AM CST / 2:00 AM CDT — Jude countdown
+    - cron: "0 7 * * *"
+    # 16:15 UTC ≈ 10:15 AM CST / 11:15 AM CDT — WGN 7-day forecast
+    - cron: "15 16 * * *"
+    # 02:15 UTC ≈ 8:15 PM CST / 9:15 PM CDT — WGN 7-day forecast
+    - cron: "15 2 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide which images to refresh
+        id: which
+        run: |
+          schedule="${{ github.event.schedule }}"
+          event="${{ github.event_name }}"
+          jude=false
+          wgn=false
+          if [ "$event" = "workflow_dispatch" ]; then
+            jude=true
+            wgn=true
+          elif [ "$schedule" = "0 7 * * *" ]; then
+            jude=true
+          else
+            wgn=true
+          fi
+          echo "jude=$jude" >> "$GITHUB_OUTPUT"
+          echo "wgn=$wgn" >> "$GITHUB_OUTPUT"
+
+      - name: Install Python dependencies
+        run: python -m pip install pillow numpy opencv-python-headless
+
+      - name: Render Jude countdown
+        id: jude
+        if: steps.which.outputs.jude == 'true'
+        env:
+          TZ: America/Chicago
+        run: bash jude-countdown/update.sh
+
+      - name: Fetch WGN 7-day forecast
+        id: wgn
+        if: steps.which.outputs.wgn == 'true'
+        continue-on-error: true
+        env:
+          TZ: America/Chicago
+        run: bash wgn-dakboard/update.sh
+
+      - name: Commit and push if images changed
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jude-countdown.jpg wgn-7day.jpg
+          if git diff --cached --quiet; then
+            echo "No image changes to commit."
+            exit 0
+          fi
+          git commit -m "Update DAKboard images"
+          git push origin HEAD:main
+
+      - name: Fail if a requested update failed
+        if: always() && (steps.jude.outcome == 'failure' || steps.wgn.outcome == 'failure')
+        run: |
+          echo "Jude outcome: ${{ steps.jude.outcome }}"
+          echo "WGN outcome: ${{ steps.wgn.outcome }}"
+          exit 1

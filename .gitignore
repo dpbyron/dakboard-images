@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.tmp
+wgn-dakboard/last_source.txt
