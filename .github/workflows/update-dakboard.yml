@@ -6,6 +6,8 @@ on:
     # GitHub cron is UTC. These target Central Time:
     # 07:00 UTC ≈ 1:00 AM CST / 2:00 AM CDT — Jude countdown
     - cron: "0 7 * * *"
+    # 12:00 UTC ≈ 6:00 AM CST / 7:00 AM CDT — WGN 7-day forecast
+    - cron: "0 12 * * *"
     # 16:15 UTC ≈ 10:15 AM CST / 11:15 AM CDT — WGN 7-day forecast
     - cron: "15 16 * * *"
     # 02:15 UTC ≈ 8:15 PM CST / 9:15 PM CDT — WGN 7-day forecast
