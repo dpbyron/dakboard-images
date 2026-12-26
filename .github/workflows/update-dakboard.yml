@@ -6,12 +6,6 @@ on:
     # GitHub cron is UTC. These target Central Time:
     # 07:00 UTC ≈ 1:00 AM CST / 2:00 AM CDT — Jude countdown
     - cron: "0 7 * * *"
-    # 12:00 UTC ≈ 6:00 AM CST / 7:00 AM CDT — WGN 7-day forecast
-    - cron: "0 12 * * *"
-    # 16:15 UTC ≈ 10:15 AM CST / 11:15 AM CDT — WGN 7-day forecast
-    - cron: "15 16 * * *"
-    # 02:15 UTC ≈ 8:15 PM CST / 9:15 PM CDT — WGN 7-day forecast
-    - cron: "15 2 * * *"
 
 permissions:
   contents: write
@@ -36,26 +30,19 @@ jobs:
           schedule="${{ github.event.schedule }}"
           event="${{ github.event_name }}"
           jude=false
+          # The WGN 7-day refresh is retired. wgn-7day.jpg is now the
+          # Chicago 5-station average, pushed separately, and must not be overwritten.
           wgn=false
           if [ "$event" = "workflow_dispatch" ]; then
             jude=true
-            wgn=true
           elif [ "$schedule" = "0 7 * * *" ]; then
             jude=true
-          else
-            wgn=true
           fi
           echo "jude=$jude" >> "$GITHUB_OUTPUT"
           echo "wgn=$wgn" >> "$GITHUB_OUTPUT"
 
       - name: Install Python dependencies
         run: python -m pip install pillow numpy opencv-python-headless
-
-      - name: Install Tesseract OCR (identifies WGN 7-day graphics)
-        if: steps.which.outputs.wgn == 'true'
-        run: |
-          command -v tesseract >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr)
-          tesseract --version
 
       - name: Render Jude countdown
         id: jude
@@ -64,20 +51,12 @@ jobs:
           TZ: America/Chicago
         run: bash jude-countdown/update.sh
 
-      - name: Fetch WGN 7-day forecast
-        id: wgn
-        if: steps.which.outputs.wgn == 'true'
-        continue-on-error: true
-        env:
-          TZ: America/Chicago
-        run: bash wgn-dakboard/update.sh
-
       - name: Commit and push if images changed
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add jude-countdown.jpg wgn-7day.jpg
+          git add jude-countdown.jpg
           if git diff --cached --quiet; then
             echo "No image changes to commit."
             exit 0
@@ -86,8 +65,7 @@ jobs:
           git push origin HEAD:main
 
       - name: Fail if a requested update failed
-        if: always() && (steps.jude.outcome == 'failure' || steps.wgn.outcome == 'failure')
+        if: always() && steps.jude.outcome == 'failure'
         run: |
           echo "Jude outcome: ${{ steps.jude.outcome }}"
-          echo "WGN outcome: ${{ steps.wgn.outcome }}"
           exit 1
