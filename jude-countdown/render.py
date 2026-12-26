@@ -8,10 +8,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 SCALE = 0.70
 FONT = os.path.join(HERE, "LuckiestGuy-Regular.ttf")
-GREEN = (14, 74, 30)
+NAVY = (8, 16, 42)
 WHITE = (255, 255, 255)
-RED_TOP = (236, 28, 36)
-RED_BOT = (150, 8, 18)
+CHAMPAGNE = (255, 244, 214)
+GOLD_TOP = (255, 228, 132)
+GOLD_BOT = (206, 142, 28)
 
 def days_info(today):
     nye = datetime.date(today.year, 12, 31)
@@ -37,8 +38,8 @@ def dilate(mask_l, px):
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * px + 1, 2 * px + 1))
     return Image.fromarray(cv2.dilate(a, k))
 
-def styled_text(text, size, fill="red", inner=None, outer=None, shadow=True):
-    """Return RGBA image of text with white inner outline + dark green outer outline."""
+def styled_text(text, size, fill="gold", inner=None, outer=None, shadow=True):
+    """Return RGBA image of text with champagne inner outline + midnight-navy outer outline."""
     font = ImageFont.truetype(FONT, size)
     inner = inner if inner is not None else max(3, int(size * 0.045))
     outer = outer if outer is not None else max(4, int(size * 0.075))
@@ -49,23 +50,24 @@ def styled_text(text, size, fill="red", inner=None, outer=None, shadow=True):
     canvas = Image.new("RGBA", (W + 20, H + 20), (0, 0, 0, 0))
     if shadow:
         sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        dark = Image.new("RGBA", m_out.size, (0, 20, 5, 150))
+        dark = Image.new("RGBA", m_out.size, (2, 6, 18, 170))
         sh.paste(dark, (16, 18), m_out)
         sh = sh.filter(ImageFilter.GaussianBlur(6))
         canvas.alpha_composite(sh)
-    g = Image.new("RGBA", m_out.size, GREEN + (255,))
+    g = Image.new("RGBA", m_out.size, NAVY + (255,))
     canvas.paste(g, (8, 8), m_out)
-    wte = Image.new("RGBA", m_in.size, WHITE + (255,))
+    inner_col = CHAMPAGNE if fill == "gold" else WHITE
+    wte = Image.new("RGBA", m_in.size, inner_col + (255,))
     canvas.paste(wte, (8, 8), m_in)
-    if fill == "red":
+    if fill == "gold":
         grad = np.zeros((H, W, 4), np.uint8)
         ys = np.linspace(0, 1, H)[:, None]
         for c in range(3):
-            grad[..., c] = (RED_TOP[c] * (1 - ys) + RED_BOT[c] * ys).astype(np.uint8)
+            grad[..., c] = (GOLD_TOP[c] * (1 - ys) + GOLD_BOT[c] * ys).astype(np.uint8)
         grad[..., 3] = np.array(m)
         canvas.alpha_composite(Image.fromarray(grad), (8, 8))
     else:
-        col = WHITE if fill == "white" else GREEN
+        col = WHITE if fill == "white" else NAVY
         f = Image.new("RGBA", m.size, col + (255,))
         canvas.paste(f, (8, 8), m)
     bb = canvas.getbbox()
@@ -79,7 +81,7 @@ def render(today, out_path):
     t = title.resize((nw, nh), Image.LANCZOS)
     # shadow under the shrunken title
     sh_a = t.split()[3].point(lambda v: int(v * 0.35))
-    shadow = Image.new("RGBA", t.size, (20, 30, 10, 0)); shadow.putalpha(sh_a)
+    shadow = Image.new("RGBA", t.size, (4, 8, 22, 0)); shadow.putalpha(sh_a)
     shadow = shadow.filter(ImageFilter.GaussianBlur(7))
     tx = (bg.width - nw) // 2
     ty = 14
@@ -92,12 +94,12 @@ def render(today, out_path):
     top = title_bottom + 6
     avail_h = ribbon_top - 12 - top
     if days == 0:
-        img = styled_text("IT'S NEW YEAR'S EVE!", 150, fill="red")
+        img = styled_text("IT'S NEW YEAR'S EVE!", 150, fill="gold")
         s = min(1.0, 1240 / img.width, avail_h / img.height)
         img = img.resize((int(img.width * s), int(img.height * s)), Image.LANCZOS)
         bg.alpha_composite(img, ((bg.width - img.width) // 2, top + (avail_h - img.height) // 2))
     else:
-        num = styled_text(str(days), 260, fill="red")
+        num = styled_text(str(days), 260, fill="gold")
         words = styled_text(("DAY" if days == 1 else "DAYS") + " TILL NEW YEAR'S EVE!", 92, fill="white", inner=0)
         gap = 24
         bw = num.width + gap + words.width
