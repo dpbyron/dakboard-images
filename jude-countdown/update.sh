@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render today's (America/Chicago) Jude Christmas countdown image.
+# Render today's (America/Chicago) Jude New Year's Eve countdown image.
 # Usage: ./update.sh [YYYY-MM-DD] [-o output.jpg]
 # Writes <repo-root>/jude-countdown.jpg unless -o is given.
 set -euo pipefail

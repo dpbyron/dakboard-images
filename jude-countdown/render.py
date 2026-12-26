@@ -14,12 +14,12 @@ RED_TOP = (236, 28, 36)
 RED_BOT = (150, 8, 18)
 
 def days_info(today):
-    xmas = datetime.date(today.year, 12, 25)
-    if today == xmas:
+    nye = datetime.date(today.year, 12, 31)
+    if today == nye:
         return 0
-    if today > xmas:
-        xmas = datetime.date(today.year + 1, 12, 25)
-    return (xmas - today).days
+    if today > nye:
+        nye = datetime.date(today.year + 1, 12, 31)
+    return (nye - today).days
 
 def text_mask(text, font, pad=60):
     tmp = Image.new("L", (10, 10))
@@ -92,13 +92,13 @@ def render(today, out_path):
     top = title_bottom + 6
     avail_h = ribbon_top - 12 - top
     if days == 0:
-        img = styled_text("IT'S CHRISTMAS!", 150, fill="red")
+        img = styled_text("IT'S NEW YEAR'S EVE!", 150, fill="red")
         s = min(1.0, 1240 / img.width, avail_h / img.height)
         img = img.resize((int(img.width * s), int(img.height * s)), Image.LANCZOS)
         bg.alpha_composite(img, ((bg.width - img.width) // 2, top + (avail_h - img.height) // 2))
     else:
         num = styled_text(str(days), 260, fill="red")
-        words = styled_text(("DAY" if days == 1 else "DAYS") + " TILL CHRISTMAS!", 92, fill="white", inner=0)
+        words = styled_text(("DAY" if days == 1 else "DAYS") + " TILL NEW YEAR'S EVE!", 92, fill="white", inner=0)
         gap = 24
         bw = num.width + gap + words.width
         bh = max(num.height, words.height)

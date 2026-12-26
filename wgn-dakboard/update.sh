@@ -46,6 +46,58 @@ try:
             cands[m["id"]] = (m["date_gmt"], m["source_url"], f"embedded in page {pid}")
 except Exception as e:
     fail(f"WGN REST API request failed: {e!r}")
+
+def is_seven_day(data):
+    import subprocess, tempfile
+    fd, tmp = tempfile.mkstemp(suffix=".jpg")
+    os.close(fd)
+    try:
+        open(tmp, "wb").write(data)
+        r = subprocess.run(["tesseract", tmp, "-", "--psm", "11"], capture_output=True, text=True)
+        t = re.sub(r"[^A-Za-z0-9]", "", r.stdout or "").upper()
+        return "SEVENDAY" in t or ("SEVEN" in t and "FORECAST" in t and "DAY" in t)
+    finally:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+
+# WGN sometimes posts the 7-day graphic on a daily weather article instead of
+# attaching/embedding it on pages 328204 and 1065979, and those pages can also
+# attach 9-day graphics. Scan recent uploads and OCR-confirm every candidate.
+since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%S")
+try:
+    recent = get(f"{BASE}/media?per_page=100&orderby=date&order=desc&after={since}&_fields=id,date_gmt,source_url,mime_type")
+except Exception as e:
+    fail(f"WGN REST API request failed: {e!r}")
+from PIL import Image
+for m in recent:
+    if not str(m.get("mime_type", "")).startswith("image/"):
+        continue
+    src = m.get("source_url") or ""
+    fname = src.split("?")[0].rsplit("/", 1)[-1].lower()
+    if not (fname.startswith("snapshot") or fname.startswith("wx") or "day" in fname):
+        continue
+    try:
+        data = get(src, binary=True)
+        im = Image.open(io.BytesIO(data)); im.load()
+        w, h = im.size
+        if w < 1000 or abs(w / h - 16 / 9) > 0.05:
+            continue
+        if is_seven_day(data):
+            cands[m["id"]] = (m["date_gmt"], src, "recent WGN media upload")
+    except Exception:
+        continue
+
+confirmed = {}
+for mid, info in list(cands.items()):
+    try:
+        data = get(info[1], binary=True)
+        if is_seven_day(data):
+            confirmed[mid] = info
+    except Exception:
+        continue
+cands = confirmed
 if not cands:
     fail("no 7-day graphic candidates found (page/media structure may have changed)")
 mid, (dgmt, url, why) = max(cands.items(), key=lambda kv: kv[1][0])
