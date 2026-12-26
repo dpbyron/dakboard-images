@@ -51,6 +51,12 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install pillow numpy opencv-python-headless
 
+      - name: Install Tesseract OCR (identifies WGN 7-day graphics)
+        if: steps.which.outputs.wgn == 'true'
+        run: |
+          command -v tesseract >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr)
+          tesseract --version
+
       - name: Render Jude countdown
         id: jude
         if: steps.which.outputs.jude == 'true'
