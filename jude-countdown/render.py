@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 SCALE = 0.70
 FONT = os.path.join(HERE, "LuckiestGuy-Regular.ttf")
+NUM_FONT = os.path.join(HERE, "LiberationSans-Bold.ttf")
 NAVY = (8, 16, 42)
 WHITE = (255, 255, 255)
 CHAMPAGNE = (255, 244, 214)
@@ -82,9 +83,10 @@ def dilate(mask_l, px):
     return Image.fromarray(cv2.dilate(a, k))
 
 def styled_text(text, size, fill="gold", inner=None, outer=None, shadow=True,
-                outline=None, inner_col=None, grad_top=None, grad_bot=None):
+                outline=None, inner_col=None, grad_top=None, grad_bot=None,
+                font_path=None, shadow_offset=(16, 18), shadow_blur=6):
     """Return RGBA image of text with champagne inner outline + midnight-navy outer outline."""
-    font = ImageFont.truetype(FONT, size)
+    font = ImageFont.truetype(font_path or FONT, size)
     inner = inner if inner is not None else max(3, int(size * 0.045))
     outer = outer if outer is not None else max(4, int(size * 0.075))
     m = text_mask(text, font)
@@ -95,8 +97,8 @@ def styled_text(text, size, fill="gold", inner=None, outer=None, shadow=True,
     if shadow:
         sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         dark = Image.new("RGBA", m_out.size, (2, 6, 18, 170))
-        sh.paste(dark, (16, 18), m_out)
-        sh = sh.filter(ImageFilter.GaussianBlur(6))
+        sh.paste(dark, shadow_offset, m_out)
+        sh = sh.filter(ImageFilter.GaussianBlur(shadow_blur))
         canvas.alpha_composite(sh)
     outer_col = outline if outline is not None else NAVY
     g = Image.new("RGBA", m_out.size, outer_col + (255,))
@@ -189,6 +191,29 @@ def _valentine_text(text, size, fill="white"):
     )
 
 
+def _valentine_number(text, size=220, tracking=20):
+    """Clean bold numerals with open counters, tracking, and a thin outline."""
+    outline = (36, 4, 14)
+    glyphs = [
+        styled_text(
+            ch, size, fill="white",
+            inner=2, outer=6,
+            outline=outline, inner_col=WHITE,
+            font_path=NUM_FONT,
+            shadow_offset=(7, 8), shadow_blur=3,
+        )
+        for ch in text
+    ]
+    height = max(g.height for g in glyphs)
+    width = sum(g.width for g in glyphs) + tracking * (len(glyphs) - 1)
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    x = 0
+    for g in glyphs:
+        canvas.alpha_composite(g, (x, height - g.height))
+        x += g.width + tracking
+    return canvas
+
+
 def _draw_details_band(bg):
     band_top = 724
     band_bottom = bg.height - 28
@@ -250,7 +275,7 @@ def render_valentines(today, out_path):
         bg.alpha_composite(line1, ((bg.width - line1.width) // 2, y))
         bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + line1.height + gap))
     else:
-        num = _valentine_text(str(copy["days"]), 260, fill="white")
+        num = _valentine_number(str(copy["days"]), 220, tracking=22)
         unit = _valentine_text(copy["day_word"] + " TILL", 92, fill="white")
         line2 = _valentine_text("VALENTINE'S DAY & THE SUPER BOWL!", 84, fill="white")
         # scale the number + unit as a row, then the event line

@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$SCRIPT_DIR"
 python3 -c "import cv2, PIL, numpy" 2>/dev/null || pip install --break-system-packages -q opencv-python-headless pillow numpy
-for f in bg_clean.png bg_valentines.png title_cutout.png super_bowl_lxi_logo.png LuckiestGuy-Regular.ttf; do
+for f in bg_clean.png bg_valentines.png title_cutout.png super_bowl_lxi_logo.png LuckiestGuy-Regular.ttf LiberationSans-Bold.ttf; do
   [ -f "$f" ] || { echo "ERROR: missing $f"; exit 2; }
 done
 python3 render.py "$@"
