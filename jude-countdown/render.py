@@ -8,7 +8,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 SCALE = 0.70
 FONT = os.path.join(HERE, "LuckiestGuy-Regular.ttf")
-NUM_FONT = os.path.join(HERE, "LiberationSans-Bold.ttf")
+MONT_BLACK = os.path.join(HERE, "Montserrat-Black.ttf")
+MONT_EXTRABOLD = os.path.join(HERE, "Montserrat-ExtraBold.ttf")
+MONT_BOLD = os.path.join(HERE, "Montserrat-Bold.ttf")
 NAVY = (8, 16, 42)
 WHITE = (255, 255, 255)
 CHAMPAGNE = (255, 244, 214)
@@ -180,38 +182,22 @@ def _fit(img, max_w, max_h):
     return img
 
 
-def _valentine_text(text, size, fill="white"):
-    """White countdown/detail type with a dark outline so it reads on the red plate."""
+def _valentine_text(text, size, font_path=None):
+    """White Montserrat type with a subtle dark outline for the red plate."""
     outline = (36, 4, 14)
     return styled_text(
         text, size, fill="white",
-        inner=max(2, int(size * 0.03)),
-        outer=max(5, int(size * 0.08)),
+        inner=1,
+        outer=max(3, int(size * 0.035)),
         outline=outline, inner_col=WHITE,
+        font_path=font_path or MONT_EXTRABOLD,
+        shadow_offset=(6, 7), shadow_blur=3,
     )
 
 
-def _valentine_number(text, size=220, tracking=20):
-    """Clean bold numerals with open counters, tracking, and a thin outline."""
-    outline = (36, 4, 14)
-    glyphs = [
-        styled_text(
-            ch, size, fill="white",
-            inner=2, outer=6,
-            outline=outline, inner_col=WHITE,
-            font_path=NUM_FONT,
-            shadow_offset=(7, 8), shadow_blur=3,
-        )
-        for ch in text
-    ]
-    height = max(g.height for g in glyphs)
-    width = sum(g.width for g in glyphs) + tracking * (len(glyphs) - 1)
-    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    x = 0
-    for g in glyphs:
-        canvas.alpha_composite(g, (x, height - g.height))
-        x += g.width + tracking
-    return canvas
+def _valentine_number(text, size=200):
+    """Heaviest Montserrat weight, normal tracking, digits kept distinct."""
+    return _valentine_text(text, size, font_path=MONT_BLACK)
 
 
 def _draw_details_band(bg):
@@ -239,8 +225,8 @@ def _draw_details_band(bg):
     ly = band_top + ((band_bottom - band_top) - logo_h) // 2
     bg.alpha_composite(logo, (lx, ly))
 
-    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 52, fill="white")
-    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 52, fill="white")
+    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 46, font_path=MONT_BOLD)
+    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 46, font_path=MONT_BOLD)
     text_left = lx + logo_w + 24
     text_right = bg.width - 70
     avail_w = text_right - text_left
@@ -265,8 +251,8 @@ def render_valentines(today, out_path):
     avail_h = band_top - 18 - top
 
     if copy["days"] <= 0:
-        line1 = _valentine_text("IT'S VALENTINE'S DAY", 112, fill="white")
-        line2 = _valentine_text("& SUPER BOWL SUNDAY!", 112, fill="white")
+        line1 = _valentine_text("IT'S VALENTINE'S DAY", 96)
+        line2 = _valentine_text("& SUPER BOWL SUNDAY!", 96)
         line1 = _fit(line1, 1160, avail_h // 2)
         line2 = _fit(line2, 1160, avail_h // 2)
         gap = 10
@@ -275,9 +261,9 @@ def render_valentines(today, out_path):
         bg.alpha_composite(line1, ((bg.width - line1.width) // 2, y))
         bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + line1.height + gap))
     else:
-        num = _valentine_number(str(copy["days"]), 220, tracking=22)
-        unit = _valentine_text(copy["day_word"] + " TILL", 92, fill="white")
-        line2 = _valentine_text("VALENTINE'S DAY & THE SUPER BOWL!", 84, fill="white")
+        num = _valentine_number(str(copy["days"]), 196)
+        unit = _valentine_text(copy["day_word"] + " TILL", 78)
+        line2 = _valentine_text("VALENTINE'S DAY & THE SUPER BOWL!", 68)
         # scale the number + unit as a row, then the event line
         gap = 24
         row_w = num.width + gap + unit.width
