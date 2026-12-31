@@ -1,0 +1,28 @@
+name: Test Jude countdown
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "jude-countdown/**"
+      - "jude-countdown.jpg"
+      - ".github/workflows/test-jude-countdown.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install pillow numpy opencv-python-headless
+
+      - name: Run Jude countdown tests
+        run: python jude-countdown/test_render.py
