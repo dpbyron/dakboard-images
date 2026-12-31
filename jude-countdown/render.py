@@ -178,53 +178,52 @@ def _fit(img, max_w, max_h):
     return img
 
 
-def _valentine_text(text, size, fill="gold"):
-    if fill == "gold":
-        return styled_text(
-            text, size, fill="gold",
-            outline=BURGUNDY, inner_col=BLUSH,
-            grad_top=ROSE_TOP, grad_bot=ROSE_BOT,
-        )
+def _valentine_text(text, size, fill="white"):
+    """White countdown/detail type with a dark outline so it reads on the red plate."""
+    outline = (36, 4, 14)
     return styled_text(
-        text, size, fill="white", inner=0,
-        outline=BURGUNDY, inner_col=WHITE,
+        text, size, fill="white",
+        inner=max(2, int(size * 0.03)),
+        outer=max(5, int(size * 0.08)),
+        outline=outline, inner_col=WHITE,
     )
 
 
 def _draw_details_band(bg):
-    band_top = 792
+    band_top = 724
+    band_bottom = bg.height - 28
     overlay = Image.new("RGBA", bg.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
     # ribbon shadow
-    d.rounded_rectangle((46, band_top + 10, bg.width - 46, bg.height - 28), radius=28, fill=(28, 4, 12, 120))
+    d.rounded_rectangle((46, band_top + 10, bg.width - 46, band_bottom + 8), radius=28, fill=(28, 4, 12, 120))
     overlay = overlay.filter(ImageFilter.GaussianBlur(8))
     bg.alpha_composite(overlay)
 
     band = Image.new("RGBA", bg.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(band)
-    d.rounded_rectangle((40, band_top, bg.width - 40, bg.height - 36), radius=28, fill=(78, 10, 28, 235))
-    d.rounded_rectangle((40, band_top, bg.width - 40, bg.height - 36), radius=28, outline=(255, 176, 196, 230), width=4)
-    d.rounded_rectangle((50, band_top + 10, bg.width - 50, bg.height - 46), radius=22, outline=(255, 214, 224, 90), width=2)
+    d.rounded_rectangle((36, band_top, bg.width - 36, band_bottom), radius=30, fill=(78, 10, 28, 235))
+    d.rounded_rectangle((36, band_top, bg.width - 36, band_bottom), radius=30, outline=(255, 176, 196, 230), width=4)
+    d.rounded_rectangle((48, band_top + 12, bg.width - 48, band_bottom - 12), radius=22, outline=(255, 214, 224, 90), width=2)
     bg.alpha_composite(band)
 
     logo = Image.open(os.path.join(HERE, "super_bowl_lxi_logo.png")).convert("RGBA")
-    logo_h = 168
+    logo_h = 214
     logo_w = int(round(logo.width * (logo_h / logo.height)))
     logo = logo.resize((logo_w, logo_h), Image.LANCZOS)
-    lx = 78
-    ly = band_top + ((bg.height - 36 - band_top) - logo_h) // 2
+    lx = 70
+    ly = band_top + ((band_bottom - band_top) - logo_h) // 2
     bg.alpha_composite(logo, (lx, ly))
 
-    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 40, fill="white")
-    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 40, fill="gold")
-    text_left = lx + logo_w + 28
-    text_right = bg.width - 78
+    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 52, fill="white")
+    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 52, fill="white")
+    text_left = lx + logo_w + 24
+    text_right = bg.width - 70
     avail_w = text_right - text_left
-    line1 = _fit(line1, avail_w, 70)
-    line2 = _fit(line2, avail_w, 70)
-    gap = 10
+    line1 = _fit(line1, avail_w, 86)
+    line2 = _fit(line2, avail_w, 86)
+    gap = 12
     block_h = line1.height + gap + line2.height
-    ty = band_top + ((bg.height - 36 - band_top) - block_h) // 2
+    ty = band_top + ((band_bottom - band_top) - block_h) // 2
     cx = text_left + avail_w // 2
     bg.alpha_composite(line1, (cx - line1.width // 2, ty))
     bg.alpha_composite(line2, (cx - line2.width // 2, ty + line1.height + gap))
@@ -233,44 +232,45 @@ def _draw_details_band(bg):
 
 def render_valentines(today, out_path):
     bg = Image.open(os.path.join(HERE, "bg_valentines.png")).convert("RGBA")
-    title_bottom = paste_title(bg, scale=SCALE, ty=10)
-    band_top = 792
+    # ~27% smaller than the NYE title scale, which frees vertical room for the countdown.
+    title_bottom = paste_title(bg, scale=0.51, ty=18)
+    band_top = 724
     copy = valentine_copy(today)
-    top = title_bottom + 4
-    avail_h = band_top - 16 - top
+    top = title_bottom + 8
+    avail_h = band_top - 18 - top
 
     if copy["days"] <= 0:
-        line1 = _valentine_text("IT'S VALENTINE'S DAY", 100, fill="gold")
-        line2 = _valentine_text("& SUPER BOWL SUNDAY!", 100, fill="gold")
-        line1 = _fit(line1, 1180, avail_h // 2)
-        line2 = _fit(line2, 1180, avail_h // 2)
-        gap = 8
+        line1 = _valentine_text("IT'S VALENTINE'S DAY", 112, fill="white")
+        line2 = _valentine_text("& SUPER BOWL SUNDAY!", 112, fill="white")
+        line1 = _fit(line1, 1160, avail_h // 2)
+        line2 = _fit(line2, 1160, avail_h // 2)
+        gap = 10
         block_h = line1.height + gap + line2.height
         y = top + (avail_h - block_h) // 2
         bg.alpha_composite(line1, ((bg.width - line1.width) // 2, y))
         bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + line1.height + gap))
     else:
-        num = _valentine_text(str(copy["days"]), 240, fill="gold")
-        unit = _valentine_text(copy["day_word"] + " TILL", 84, fill="white")
-        line2 = _valentine_text("VALENTINE'S DAY & THE SUPER BOWL!", 76, fill="white")
+        num = _valentine_text(str(copy["days"]), 260, fill="white")
+        unit = _valentine_text(copy["day_word"] + " TILL", 92, fill="white")
+        line2 = _valentine_text("VALENTINE'S DAY & THE SUPER BOWL!", 84, fill="white")
         # scale the number + unit as a row, then the event line
-        gap = 22
+        gap = 24
         row_w = num.width + gap + unit.width
         row_h = max(num.height, unit.height)
-        s = min(1.0, 1280 / row_w, (avail_h * 0.62) / row_h)
+        s = min(1.0, 1320 / row_w, (avail_h * 0.62) / row_h)
         if s < 1.0:
             num = num.resize((max(1, int(num.width * s)), max(1, int(num.height * s))), Image.LANCZOS)
             unit = unit.resize((max(1, int(unit.width * s)), max(1, int(unit.height * s))), Image.LANCZOS)
             gap = int(gap * s)
             row_w = num.width + gap + unit.width
             row_h = max(num.height, unit.height)
-        line2 = _fit(line2, 1180, max(40, avail_h - row_h - 12))
-        block_h = row_h + 10 + line2.height
+        line2 = _fit(line2, 1160, max(40, avail_h - row_h - 12))
+        block_h = row_h + 12 + line2.height
         y = top + max(0, (avail_h - block_h) // 2)
         x = (bg.width - row_w) // 2
         bg.alpha_composite(num, (x, y + (row_h - num.height) // 2))
         bg.alpha_composite(unit, (x + num.width + gap, y + (row_h - unit.height) // 2))
-        bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + row_h + 10))
+        bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + row_h + 12))
 
     _draw_details_band(bg)
     bg.convert("RGB").save(out_path, quality=92)
