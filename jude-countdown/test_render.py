@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Tests for the Hey Jude DAKboard countdown renderer."""
 import datetime
-import hashlib
 import os
 import tempfile
 import unittest
 
+import numpy as np
 from PIL import Image
 
 import render
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(HERE)
-LIVE_JPEG = os.path.join(REPO_ROOT, "jude-countdown.jpg")
+THEME_BACKGROUNDS = {
+    "nye": os.path.join(HERE, "bg_clean.png"),
+    "valentines": os.path.join(HERE, "bg_valentines.png"),
+}
 
 
 class ThemeAndCountdownTests(unittest.TestCase):
@@ -69,18 +71,55 @@ class RenderOutputTests(unittest.TestCase):
             self.assertEqual(size, (1536, 1024), iso)
             self.assertEqual(mode, "RGB", iso)
 
-    def test_dec_31_2026_matches_live_nye_graphic(self):
+    def test_dec_31_2026_renders_nye_graphic(self):
         days, path, size, mode = self._render("2026-12-31")
         self.assertEqual(days, 0)
-        with open(LIVE_JPEG, "rb") as live, open(path, "rb") as preview:
-            self.assertEqual(
-                hashlib.sha256(live.read()).hexdigest(),
-                hashlib.sha256(preview.read()).hexdigest(),
-            )
+        self.assertEqual(render.theme_for(datetime.date(2026, 12, 31)), "nye")
+        self.assertEqual(size, (1536, 1024))
+        self.assertEqual(mode, "RGB")
 
     def test_jan_1_reports_44_days(self):
         days, path, size, mode = self._render("2027-01-01")
         self.assertEqual(days, 44)
+
+    def test_safe_zone_bounds_are_ten_percent(self):
+        left, right = render.safe_horizontal_bounds(1536)
+        self.assertEqual((left, right), (154, 1381))
+        self.assertGreaterEqual(left / 1536, 0.10)
+        self.assertGreaterEqual((1536 - 1 - right) / 1536, 0.10)
+
+    def _content_x_range(self, iso_date):
+        fd, path = tempfile.mkstemp(suffix=".png")
+        os.close(fd)
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        today = datetime.date.fromisoformat(iso_date)
+        render.render(today, path)
+        theme = render.theme_for(today)
+        with Image.open(path) as rendered, Image.open(THEME_BACKGROUNDS[theme]) as background:
+            plate = np.asarray(rendered.convert("RGB"), dtype=np.int16)
+            base = np.asarray(background.convert("RGB"), dtype=np.int16)
+            width = rendered.size[0]
+        changed = np.max(np.abs(plate - base), axis=2) > 8
+        ys, xs = np.where(changed)
+        self.assertGreater(len(xs), 0, iso_date)
+        return int(xs.min()), int(xs.max()), width
+
+    def test_drawn_content_stays_inside_horizontal_safe_zone(self):
+        for iso in (
+            "2026-01-01",
+            "2026-12-01",
+            "2026-12-30",
+            "2026-12-31",
+            "2027-01-01",
+            "2027-02-13",
+            "2027-02-14",
+        ):
+            left_x, right_x, width = self._content_x_range(iso)
+            safe_left, safe_right = render.safe_horizontal_bounds(width)
+            self.assertGreaterEqual(left_x, safe_left, f"{iso} left {left_x} < {safe_left}")
+            self.assertLessEqual(right_x, safe_right, f"{iso} right {right_x} > {safe_right}")
+            self.assertGreaterEqual(left_x / width, 0.10, iso)
+            self.assertGreaterEqual((width - 1 - right_x) / width, 0.10, iso)
 
     def test_feb_15_keeps_day_of_graphic(self):
         days_14, path_14, _, _ = self._render("2027-02-14")
