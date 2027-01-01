@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import sys, datetime, os
+import sys, datetime, math, os
 from zoneinfo import ZoneInfo
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -26,10 +26,33 @@ ROSE_BOT = (214, 64, 98)
 VALENTINE_THEME_START = datetime.date(2027, 1, 1)
 VALENTINE_SUPER_BOWL = datetime.date(2027, 2, 14)
 CHI = ZoneInfo("America/Chicago")
+# Kitchen DAKboard crops ~5-6% off each side. Keep meaningful content inside
+# a centered safe zone with at least this much horizontal margin.
+H_SAFE_MARGIN = 0.10
 
 
 def chicago_today():
     return datetime.datetime.now(CHI).date()
+
+
+def safe_horizontal_bounds(width):
+    """Inclusive [left, right] pixels with at least H_SAFE_MARGIN on each side."""
+    left = int(math.ceil(width * H_SAFE_MARGIN - 1e-9))
+    right = int(math.floor(width * (1.0 - H_SAFE_MARGIN) + 1e-9)) - 1
+    return left, right
+
+
+def safe_content_width(width):
+    left, right = safe_horizontal_bounds(width)
+    return right - left + 1
+
+
+def save_plate(bg, out_path):
+    rgb = bg.convert("RGB")
+    if str(out_path).lower().endswith(".png"):
+        rgb.save(out_path)
+    else:
+        rgb.save(out_path, quality=92)
 
 
 def theme_for(today):
@@ -130,6 +153,11 @@ def paste_title(bg, scale=SCALE, ty=14):
     title = Image.open(os.path.join(HERE, "title_cutout.png")).convert("RGBA")
     tw, th = title.size
     nw, nh = int(round(tw * scale)), int(round(th * scale))
+    # Leave room for the drop shadow so the title stays inside the safe zone.
+    max_w = max(1, safe_content_width(bg.width) - 16)
+    if nw > max_w:
+        shrink = max_w / nw
+        nw, nh = max(1, int(round(nw * shrink))), max(1, int(round(nh * shrink)))
     t = title.resize((nw, nh), Image.LANCZOS)
     sh_a = t.split()[3].point(lambda v: int(v * 0.35))
     shadow = Image.new("RGBA", t.size, (4, 8, 22, 0)); shadow.putalpha(sh_a)
@@ -148,9 +176,10 @@ def render_nye(today, out_path):
     ribbon_top = 660
     top = title_bottom + 6
     avail_h = ribbon_top - 12 - top
+    max_w = safe_content_width(bg.width)
     if days == 0:
         img = styled_text("IT'S NEW YEAR'S EVE!", 150, fill="gold")
-        s = min(1.0, 1240 / img.width, avail_h / img.height)
+        s = min(1.0, max_w / img.width, avail_h / img.height)
         img = img.resize((int(img.width * s), int(img.height * s)), Image.LANCZOS)
         bg.alpha_composite(img, ((bg.width - img.width) // 2, top + (avail_h - img.height) // 2))
     else:
@@ -160,7 +189,7 @@ def render_nye(today, out_path):
         bw = num.width + gap + words.width
         bh = max(num.height, words.height)
         avail_h = ribbon_top - 12 - top
-        s = min(1.0, 1320 / bw, avail_h / bh)
+        s = min(1.0, max_w / bw, avail_h / bh)
         if s < 1.0:
             num = num.resize((max(1, int(num.width * s)), max(1, int(num.height * s))), Image.LANCZOS)
             words = words.resize((max(1, int(words.width * s)), max(1, int(words.height * s))), Image.LANCZOS)
@@ -171,7 +200,7 @@ def render_nye(today, out_path):
         y = top + (avail_h - bh) // 2
         bg.alpha_composite(num, (x, y + (bh - num.height) // 2))
         bg.alpha_composite(words, (x + num.width + gap, y + (bh - words.height) // 2))
-    bg.convert("RGB").save(out_path, quality=92)
+    save_plate(bg, out_path)
     return days
 
 
@@ -203,35 +232,39 @@ def _valentine_number(text, size=200):
 def _draw_details_band(bg):
     band_top = 724
     band_bottom = bg.height - 28
+    safe_left, safe_right = safe_horizontal_bounds(bg.width)
+    # Keep the rounded plate, outline, and soft shadow inside the 10% safe zone.
+    panel_left = safe_left + 8
+    panel_right = safe_right - 8
     overlay = Image.new("RGBA", bg.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(overlay)
     # ribbon shadow
-    d.rounded_rectangle((46, band_top + 10, bg.width - 46, band_bottom + 8), radius=28, fill=(28, 4, 12, 120))
-    overlay = overlay.filter(ImageFilter.GaussianBlur(8))
+    d.rounded_rectangle((panel_left + 6, band_top + 10, panel_right - 6, band_bottom + 8), radius=28, fill=(28, 4, 12, 120))
+    overlay = overlay.filter(ImageFilter.GaussianBlur(6))
     bg.alpha_composite(overlay)
 
     band = Image.new("RGBA", bg.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(band)
-    d.rounded_rectangle((36, band_top, bg.width - 36, band_bottom), radius=30, fill=(78, 10, 28, 235))
-    d.rounded_rectangle((36, band_top, bg.width - 36, band_bottom), radius=30, outline=(255, 176, 196, 230), width=4)
-    d.rounded_rectangle((48, band_top + 12, bg.width - 48, band_bottom - 12), radius=22, outline=(255, 214, 224, 90), width=2)
+    d.rounded_rectangle((panel_left, band_top, panel_right, band_bottom), radius=30, fill=(78, 10, 28, 235))
+    d.rounded_rectangle((panel_left, band_top, panel_right, band_bottom), radius=30, outline=(255, 176, 196, 230), width=4)
+    d.rounded_rectangle((panel_left + 12, band_top + 12, panel_right - 12, band_bottom - 12), radius=22, outline=(255, 214, 224, 90), width=2)
     bg.alpha_composite(band)
 
     logo = Image.open(os.path.join(HERE, "super_bowl_lxi_logo.png")).convert("RGBA")
-    logo_h = 214
+    logo_h = 168
     logo_w = int(round(logo.width * (logo_h / logo.height)))
     logo = logo.resize((logo_w, logo_h), Image.LANCZOS)
-    lx = 70
+    lx = panel_left + 22
     ly = band_top + ((band_bottom - band_top) - logo_h) // 2
     bg.alpha_composite(logo, (lx, ly))
 
-    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 46, font_path=MONT_BOLD)
-    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 46, font_path=MONT_BOLD)
-    text_left = lx + logo_w + 24
-    text_right = bg.width - 70
+    line1 = _valentine_text("SUPER BOWL LXI  ·  SOFI STADIUM  ·  INGLEWOOD, CA", 42, font_path=MONT_BOLD)
+    line2 = _valentine_text("SUN FEB 14  ·  5:30 PM CT  ·  ABC/ESPN", 42, font_path=MONT_BOLD)
+    text_left = lx + logo_w + 18
+    text_right = panel_right - 22
     avail_w = text_right - text_left
-    line1 = _fit(line1, avail_w, 86)
-    line2 = _fit(line2, avail_w, 86)
+    line1 = _fit(line1, avail_w, 78)
+    line2 = _fit(line2, avail_w, 78)
     gap = 12
     block_h = line1.height + gap + line2.height
     ty = band_top + ((band_bottom - band_top) - block_h) // 2
@@ -250,11 +283,13 @@ def render_valentines(today, out_path):
     top = title_bottom + 8
     avail_h = band_top - 18 - top
 
+    max_w = safe_content_width(bg.width)
+    event_max_w = min(1160, max_w)
     if copy["days"] <= 0:
         line1 = _valentine_text("IT'S VALENTINE'S DAY", 96)
         line2 = _valentine_text("& SUPER BOWL SUNDAY!", 96)
-        line1 = _fit(line1, 1160, avail_h // 2)
-        line2 = _fit(line2, 1160, avail_h // 2)
+        line1 = _fit(line1, event_max_w, avail_h // 2)
+        line2 = _fit(line2, event_max_w, avail_h // 2)
         gap = 10
         block_h = line1.height + gap + line2.height
         y = top + (avail_h - block_h) // 2
@@ -268,14 +303,14 @@ def render_valentines(today, out_path):
         gap = 24
         row_w = num.width + gap + unit.width
         row_h = max(num.height, unit.height)
-        s = min(1.0, 1320 / row_w, (avail_h * 0.62) / row_h)
+        s = min(1.0, max_w / row_w, (avail_h * 0.62) / row_h)
         if s < 1.0:
             num = num.resize((max(1, int(num.width * s)), max(1, int(num.height * s))), Image.LANCZOS)
             unit = unit.resize((max(1, int(unit.width * s)), max(1, int(unit.height * s))), Image.LANCZOS)
             gap = int(gap * s)
             row_w = num.width + gap + unit.width
             row_h = max(num.height, unit.height)
-        line2 = _fit(line2, 1160, max(40, avail_h - row_h - 12))
+        line2 = _fit(line2, event_max_w, max(40, avail_h - row_h - 12))
         block_h = row_h + 12 + line2.height
         y = top + max(0, (avail_h - block_h) // 2)
         x = (bg.width - row_w) // 2
@@ -284,7 +319,7 @@ def render_valentines(today, out_path):
         bg.alpha_composite(line2, ((bg.width - line2.width) // 2, y + row_h + 12))
 
     _draw_details_band(bg)
-    bg.convert("RGB").save(out_path, quality=92)
+    save_plate(bg, out_path)
     return copy["days"]
 
 
